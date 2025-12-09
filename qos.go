@@ -64,6 +64,10 @@ func (odbi *ovndb) qosAddImp(ls string, direction string, priority int, match st
 	row["priority"] = priority
 	row["match"] = match
 
+	if uuid := odbi.getRowUUID(TableQoS, row); len(uuid) > 0 {
+		return nil, ErrorExist
+	}
+
 	if action != nil {
 		oMap, err := libovsdb.NewOvsMap(action)
 		if err != nil {

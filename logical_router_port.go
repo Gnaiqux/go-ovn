@@ -62,7 +62,7 @@ func (odbi *ovndb) lrpAddImp(lr string, lrp string, mac string, network []string
 		row["external_ids"] = oMap
 	}
 
-	if uuid := odbi.getRowUUID(TableLogicalRouterPort, row); len(uuid) > 0 {
+	if uuid := odbi.getRowUUID(TableLogicalRouterPort, OVNRow{"name": lrp}); len(uuid) > 0 {
 		return nil, ErrorExist
 	}
 
@@ -224,4 +224,77 @@ func (odbi *ovndb) lrpListImp(lr string) ([]*LogicalRouterPort, error) {
 		}
 	}
 	return nil, ErrorNotFound
+}
+
+func (odbi *ovndb) lrpSetGatewayChassis(lrp string, chassisMap map[string]int) (*OvnCommand, error) {
+	var operations []libovsdb.Operation
+
+	existingChassis, err := odbi.getGatewayChassisRowName()
+	if err != nil {
+		return nil, err
+	}
+
+	for chassisName, priority := range chassisMap {
+		uniqueName := fmt.Sprintf("%s-%s", lrp, chassisName)
+
+		if existingChassis[uniqueName] {
+			continue
+		}
+
+		namedUUID, err := newRowUUID()
+		if err != nil {
+			return nil, err
+		}
+
+		row := make(OVNRow)
+		row["name"] = uniqueName
+		row["priority"] = priority
+		row["chassis_name"] = chassisName
+
+		insertOp := libovsdb.Operation{
+			Op:       opInsert,
+			Table:    TableGatewayChassis,
+			Row:      row,
+			UUIDName: namedUUID,
+		}
+
+		mutateUUID := []libovsdb.UUID{stringToGoUUID(namedUUID)}
+		mutateSet, err := libovsdb.NewOvsSet(mutateUUID)
+		if err != nil {
+			return nil, err
+		}
+
+		mutation := libovsdb.NewMutation("gateway_chassis", opInsert, mutateSet)
+		condition := libovsdb.NewCondition("name", "==", lrp)
+
+		mutateOp := libovsdb.Operation{
+			Op:        opMutate,
+			Table:     TableLogicalRouterPort,
+			Mutations: []interface{}{mutation},
+			Where:     []interface{}{condition},
+		}
+
+		operations = append(operations, insertOp, mutateOp)
+	}
+
+	return &OvnCommand{operations, odbi, make([][]map[string]interface{}, len(operations))}, nil
+}
+
+func (odbi *ovndb) getGatewayChassisRowName() (map[string]bool, error) {
+	odbi.cachemutex.RLock()
+	defer odbi.cachemutex.RUnlock()
+
+	var gatewayChassisMap = make(map[string]bool)
+	cacheGatewayChassis, ok := odbi.cache[TableGatewayChassis]
+	if !ok {
+		return gatewayChassisMap, nil
+	}
+
+	for _, drows := range cacheGatewayChassis {
+		if name, ok := drows.Fields["name"].(string); ok {
+			gatewayChassisMap[name] = true
+		}
+	}
+
+	return gatewayChassisMap, nil
 }

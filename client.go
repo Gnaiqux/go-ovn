@@ -119,6 +119,8 @@ type Client interface {
 	LRPDel(lr string, lrp string) (*OvnCommand, error)
 	// Get all lrp by lr
 	LRPList(lr string) ([]*LogicalRouterPort, error)
+	// Set LRP gateway chassis
+	LRPSetGatewayChassis(lrp string, chassisMap map[string]int) (*OvnCommand, error)
 
 	// Add LRSR with given ip_prefix on given lr
 	LRSRAdd(lr string, ip_prefix string, nexthop string, output_port *string, policy *string, external_ids map[string]string) (*OvnCommand, error)
@@ -611,6 +613,10 @@ func (c *ovndb) LRPDel(lr string, lrp string) (*OvnCommand, error) {
 
 func (c *ovndb) LRPList(lr string) ([]*LogicalRouterPort, error) {
 	return c.lrpListImp(lr)
+}
+
+func (c *ovndb) LRPSetGatewayChassis(lrp string, chassisMap map[string]int) (*OvnCommand, error) {
+	return c.lrpSetGatewayChassis(lrp, chassisMap)
 }
 
 func (c *ovndb) LRSRAdd(lr string, ip_prefix string, nexthop string, output_port *string, policy *string, external_ids map[string]string) (*OvnCommand, error) {
